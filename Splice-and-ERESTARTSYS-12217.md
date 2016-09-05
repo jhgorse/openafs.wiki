@@ -1,6 +1,10 @@
 # Background
 ## splice problem
-splice() may return -ERESTARTSYS
+1.6.18 - linux can interrupt splice operations by returning -ERESTARTSYS
+* `splice operations were used by the OpenAFS client for StoreData RPCs to avoid an extra memory copy of every page that is written to the fileserver.`
+ * The 1.6.18 release removed it.
+* `symptoms of the splice change on OpenAFS clients was operations failing in such a fashion that the OpenAFS client marked the fileserver state as "down"`
+ * "Connection timed out"
 
 duct tape fix: do not use splice() https://gerrit.openafs.org/#/c/12217/
 
@@ -16,3 +20,46 @@ duct tape fix: do not use splice() https://gerrit.openafs.org/#/c/12217/
 > currentl locking code, it must not be returned to userspace,
 > and it already exists.
 
+# Approach
+The goal is to re-enable splice() for Linux OpenAFS clients.
+* Revert gerrit 12217
+* Repeat the failure case
+* Instrument the _afs_linux_splice_actor()_ and _afs_linux_storeproc()_ to observe the failures
+* Explore the problem space, modify OpenAFS signal handling
+ 1. Handle ERESTARTSYS
+ 1. Create a duplicate version of splice() which does not use ERESTARTSYS
+* Test, test, test... test harness
+
+## initial setup
+Platform: a 4.7.0 vagrant box called 'debian-dev' from: https://github.com/openafs-contrib/afs-vagrant
+Repo: https://github.com/jhgorse/openafs
+Branch: tree/feature/-12217_Splice https://github.com/jhgorse/openafs/tree/feature/-12217_Splice
+
+```
+cd /vagrant
+git clone https://gerrit.openafs.org/openafs && cd openafs
+## revert gerrit 12217, ae5f411c3b374367ab8ae69488f78f8e0484ce48 on master
+git revert ae5f411c3b374367ab8ae69488f78f8e0484ce48
+./configure --enable-debug --enable-debug-kernel --disable-optimize --disable-optimize-kernel --without-dot --enable-checking --enable-transarc-paths
+make -j`nproc` all
+dd if=/dev/urandom of=bigfile.bin bs=1M count=128
+```
+
+## test setup
+### terminal 2 - log viewer
+```
+tail -f /usr/afs/logs/FileLog
+```
+### terminal 1 - copy interrupt
+```
+cd /vagrant/openafs
+afs-robotest teardown
+afs-robotest setup
+afs-robotest login
+/usr/afs/bin/fs sq /afs/.robotest/test/ 0
+# make it fail by interrupting with ctrl+c during the copy operation
+cp bigfile.bin /afs/.robotest/test/
+ctrl+c
+```
+
+## instrument _afs_linux_splice_actor()_ and _afs_linux_storeproc()_
