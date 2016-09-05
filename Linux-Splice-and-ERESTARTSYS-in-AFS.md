@@ -30,7 +30,7 @@ The goal is to re-enable splice() for Linux OpenAFS clients.
  1. Create a duplicate version of splice() which does not use ERESTARTSYS
 * Test, test, test... test harness
 
-## initial setup
+## initial afs setup
 Platform: a 4.7.0 vagrant box called 'debian-dev' from: https://github.com/openafs-contrib/afs-vagrant
 Repo: https://github.com/jhgorse/openafs
 Branch: tree/feature/-12217_Splice https://github.com/jhgorse/openafs/tree/feature/-12217_Splice
@@ -42,7 +42,6 @@ git clone https://gerrit.openafs.org/openafs && cd openafs
 git revert ae5f411c3b374367ab8ae69488f78f8e0484ce48
 ./configure --enable-debug --enable-debug-kernel --disable-optimize --disable-optimize-kernel --without-dot --enable-checking --enable-transarc-paths
 make -j`nproc` all
-dd if=/dev/urandom of=bigfile.bin bs=1M count=128
 ```
 
 ## test setup
@@ -52,7 +51,13 @@ tail -f /usr/afs/logs/FileLog
 ```
 ### terminal 1 - copy interrupt
 ```
-cd /vagrant/openafs
+# initial setup
+cd /vagrant
+mkdir splice_testing && cd splice_testing
+dd if=/dev/urandom of=bigfile.bin bs=1M count=128
+
+# test
+cd /vagrant/splice_testing
 afs-robotest teardown
 afs-robotest setup
 afs-robotest login
@@ -60,6 +65,19 @@ afs-robotest login
 # make it fail by interrupting with ctrl+c during the copy operation
 cp bigfile.bin /afs/.robotest/test/
 ctrl+c
+cp bigfile.bin /afs/.robotest/test/
+# cp: cannot stat ‘/afs/.robotest/test/bigfile.bin’: Connection timed out
 ```
 
 ## instrument _afs_linux_splice_actor()_ and _afs_linux_storeproc()_
+afs/LINUX/osi_fetchstore.c: afs_linux_splice_actor()
+afs/LINUX/osi_fetchstore.c: afs_linux_storeproc()
+
+### systemtap-fu
+```
+cd /vagrant/splice_testing
+# stap -v -l 'module("libafs").function("*")' | head
+stap -v -l 'module("libafs").function("afs_linux_storeproc")'
+# not showing anything from osi_fetchstore.c
+```
+
