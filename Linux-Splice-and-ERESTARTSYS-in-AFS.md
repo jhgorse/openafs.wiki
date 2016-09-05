@@ -42,6 +42,9 @@ git clone https://gerrit.openafs.org/openafs && cd openafs
 git revert ae5f411c3b374367ab8ae69488f78f8e0484ce48
 ./configure --enable-debug --enable-debug-kernel --disable-optimize --disable-optimize-kernel --without-dot --enable-checking --enable-transarc-paths
 make -j`nproc` all
+# update kernel module for systemtap
+sudo cp /vagrant/openafs/src/libafs/MODLOAD-`uname -r`-MP/libafs.ko /lib/modules/`uname -r`/kernel/fs/openafs/libafs.ko
+sudo depmod -a
 ```
 
 ## test setup
@@ -66,7 +69,7 @@ afs-robotest login
 cp bigfile.bin /afs/.robotest/test/
 ctrl+c
 cp bigfile.bin /afs/.robotest/test/
-# cp: cannot stat ‘/afs/.robotest/test/bigfile.bin’: Connection timed out
+> cp: cannot stat ‘/afs/.robotest/test/bigfile.bin’: Connection timed out
 ```
 
 ## instrument _afs_linux_splice_actor()_ and _afs_linux_storeproc()_
@@ -78,6 +81,7 @@ afs/LINUX/osi_fetchstore.c: afs_linux_storeproc()
 cd /vagrant/splice_testing
 # stap -v -l 'module("libafs").function("*")' | head
 stap -v -l 'module("libafs").function("afs_linux_storeproc")'
-# not showing anything from osi_fetchstore.c
+> module("libafs").function("afs_linux_storeproc@/vagrant/openafs/src/libafs/MODLOAD-4.7.0-MP/osi_fetchstore.c:86")
 ```
-
+what are we looking for? signals, backtraces (u & k)
+trace on signal ERESTARTSYS and -ERESTARTSYS
