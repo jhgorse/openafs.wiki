@@ -85,3 +85,22 @@ stap -v -l 'module("libafs").function("afs_linux_storeproc")'
 ```
 what are we looking for? signals, backtraces (u & k)
 trace on signal ERESTARTSYS and -ERESTARTSYS
+
+call ordering:
+* 2 afs_CacheStoreVCache             -> -1
+* 3 afs_StoreAllSegments             -> -1
+* 5 afs_linux_flush                  -> -110
+
+* 01 afs_linux_storeproc             -> -512
+* 02 afs_linux_storeproc    bytesXferred M(0xffff880216207a30) = 0
+* 1 afs_CacheStoreDCaches            -> -512
+* 2 afs_CacheStoreVCache             -> -1
+* 3 afs_StoreAllSegments             -> -1
+* 5 afs_linux_flush                  -> -110
+
+involved in the error handling:
+* afs_linux_storeproc   -> -512 ERESTARTSYS
+* afs_CacheStoreDCaches -> -512
+* afs_linux_flush       -> -110 ETIMEDOUT
+* afs_StoreAllSegments  -> -1
+
