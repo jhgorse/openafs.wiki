@@ -104,3 +104,7 @@ involved in the error handling:
 * afs_linux_flush       -> -110 ETIMEDOUT
 * afs_StoreAllSegments  -> -1
 
+### repeat the error path
+Override the return values upstream of those above during a file transfer instead of ctrl-c interrupting the transfer.
+
+splice_direct_to_actor() is upstream/called by afs_linux_storeproc() 
